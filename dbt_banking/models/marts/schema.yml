@@ -1,0 +1,30 @@
+version: 2
+
+models:
+  - name: dim_customers
+    columns:
+      - name: customer_id
+        tests:
+          - unique
+          - not_null
+      - name: iban
+        tests:
+          - unique
+          - not_null
+
+  - name: fct_transactions
+    columns:
+      - name: tx_id
+        tests:
+          - unique
+          - not_null
+      - name: sender_iban
+        tests:
+          - not_null
+      - name: payment_method
+        tests:
+          - accepted_values:
+              values: ['iDEAL', 'SEPA', 'Tikkie', 'SEPA_INSTANT', 'SEPA_CREDIT', 'DIRECT_DEBIT']
+      - name: is_sanctions_hit
+        tests:
+          - not_null

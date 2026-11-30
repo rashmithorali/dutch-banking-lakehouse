@@ -1,0 +1,50 @@
+bundle:
+  name: dutch_banking_lakehouse
+
+sync:
+  include:
+    - src/**
+    - dbt_banking/**
+
+resources:
+  jobs:
+    banking_lakehouse_pipeline:
+      name: "[${bundle.target}] Dutch Banking Bronze Ingestion"
+      environments:
+        - environment_key: default_serverless
+          spec:
+            client: "2"
+        - environment_key: dbt_serverless
+          spec:
+            client: "2"
+            dependencies:
+              - dbt-databricks>=1.10.0
+      tasks:
+        - task_key: ingest_bronze_feeds
+          environment_key: default_serverless
+          spark_python_task:
+            python_file: src/run_bronze.py
+        - task_key: curate_silver_tables
+          depends_on:
+            - task_key: ingest_bronze_feeds
+          environment_key: default_serverless
+          spark_python_task:
+            python_file: src/run_silver.py
+        - task_key: build_gold_dbt
+          depends_on:
+            - task_key: curate_silver_tables
+          environment_key: dbt_serverless
+          dbt_task:
+            project_directory: dbt_banking
+            commands:
+              - "dbt build"
+            catalog: workspace
+            schema: banking_gold
+
+targets:
+  dev:
+    mode: development
+    default: true
+    workspace:
+      profile: rashmithorali@gmail.com
+      root_path: /Workspace/Users/rashmithorali@gmail.com/.bundle/${bundle.name}/${bundle.target}
