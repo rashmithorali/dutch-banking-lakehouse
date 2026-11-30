@@ -1,0 +1,25 @@
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfvars
+
+# Python & Build
+__pycache__/
+*.py[cod]
+dist/
+build/
+*.egg-info/
+.venv/
+.pytest_cache/
+
+# Databricks & dbt
+.databricks/
+dbt_banking/target/
+dbt_banking/dbt_packages/
+dbt_banking/profiles.yml
+dbt_banking/logs/
+.user.yml
+
+
+.vscode/
