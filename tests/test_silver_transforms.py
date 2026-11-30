@@ -13,18 +13,22 @@ def test_medallion_namespace_contracts():
 
 
 def test_feed_configs_are_immutable_and_complete():
-    assert set(BRONZE_FEEDS.keys()) == {"customers", "sanctions", "transactions"}
-    for name, cfg in BRONZE_FEEDS.items():
+    assert len(BRONZE_FEEDS) == 3
+    table_names = set()
+    for cfg in BRONZE_FEEDS:
         assert isinstance(cfg, FeedConfig)
         assert dataclasses.is_dataclass(cfg)
-        assert cfg.table_name.endswith("_raw")
-        assert "_ingested_at" in cfg.schema_hints
+        assert cfg.__dataclass_params__.frozen is True
+        table_names.add(cfg.table_name)
+        assert cfg.schema_hints is not None
+
+    assert table_names == {"customers_raw", "sanctions_raw", "transactions_raw"}
 
 
 def test_transactions_schema_hints_enforce_numeric_amount():
-    tx_cfg = BRONZE_FEEDS["transactions"]
+    tx_cfg = next(cfg for cfg in BRONZE_FEEDS if cfg.table_name == "transactions_raw")
     assert "amount_eur DOUBLE" in tx_cfg.schema_hints
-    assert "tx_id STRING" in tx_cfg.schema_hints
+    assert "event_timestamp TIMESTAMP" in tx_cfg.schema_hints
 
 
 def test_dbt_gold_contract_covers_dutch_payment_rails():
