@@ -46,5 +46,4 @@ targets:
     mode: development
     default: true
     workspace:
-      profile: rashmithorali@gmail.com
-      root_path: /Workspace/Users/rashmithorali@gmail.com/.bundle/${bundle.name}/${bundle.target}
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}

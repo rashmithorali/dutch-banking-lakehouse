@@ -47,6 +47,9 @@ jobs:
           dbt parse
 
       - name: Install Databricks CLI & Validate Asset Bundle
+        env:
+          DATABRICKS_HOST: https://ci-placeholder.cloud.databricks.com
+          DATABRICKS_TOKEN: dapi-ci-placeholder
         run: |
           curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
           databricks bundle validate -t dev
