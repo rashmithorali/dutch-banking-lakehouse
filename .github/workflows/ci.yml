@@ -52,4 +52,4 @@ jobs:
           DATABRICKS_TOKEN: dapi-ci-placeholder
         run: |
           curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
-          databricks bundle validate -t dev
+          databricks bundle validate -t ci
