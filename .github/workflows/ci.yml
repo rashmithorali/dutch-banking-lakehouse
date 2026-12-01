@@ -48,8 +48,8 @@ jobs:
 
       - name: Install Databricks CLI & Validate Asset Bundle
         env:
-          DATABRICKS_HOST: https://ci-placeholder.cloud.databricks.com
-          DATABRICKS_TOKEN: dapi-ci-placeholder
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
         run: |
           curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
           databricks bundle validate -t ci
