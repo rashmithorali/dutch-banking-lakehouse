@@ -19,7 +19,7 @@ dbt_banking/target/
 dbt_banking/dbt_packages/
 dbt_banking/profiles.yml
 dbt_banking/logs/
-.user.yml
+dbt_banking/.user.yml
 
 
 .vscode/

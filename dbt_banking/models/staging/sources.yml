@@ -1,0 +1,14 @@
+version: 2
+
+sources:
+  - name: banking_silver
+    catalog: workspace
+    schema: banking_silver
+    loaded_at_field: _ingested_at
+    freshness:
+      warn_after: {count: 12, period: hour}
+      error_after: {count: 24, period: hour}
+    tables:
+      - name: customers_clean
+      - name: sanctions_clean
+      - name: transactions_clean

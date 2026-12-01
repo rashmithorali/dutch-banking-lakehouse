@@ -1,0 +1,22 @@
+name: 'dutch_banking_gold'
+version: '1.0.0'
+config-version: 2
+
+profile: 'dutch_banking_gold'
+
+model-paths: ["models"]
+snapshot-paths: ["snapshots"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+models:
+  dutch_banking_gold:
+    marts:
+      +materialized: table
+      +schema: banking_gold
+      +file_format: delta
+
+snapshots:
+  dutch_banking_gold:
+    +target_schema: banking_gold
+    +file_format: delta
