@@ -5,6 +5,10 @@ sync:
   include:
     - src/**
     - dbt_banking/**
+  exclude:
+    - dbt_banking/target/**
+    - dbt_banking/dbt_packages/**
+    - dbt_banking/logs/**
 
 resources:
   jobs:
@@ -36,10 +40,12 @@ resources:
           environment_key: dbt_serverless
           dbt_task:
             project_directory: dbt_banking
-            commands:
-              - "dbt build"
+            warehouse_id: 56aa89a0efbcf0e2
             catalog: workspace
             schema: banking_gold
+            commands:
+              - "dbt source freshness"
+              - "dbt build"
 
 targets:
   dev:
