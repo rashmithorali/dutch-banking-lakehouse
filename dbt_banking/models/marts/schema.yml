@@ -28,3 +28,22 @@ models:
       - name: is_sanctions_hit
         tests:
           - not_null
+
+  - name: mart_transaction_enrichment
+    description: "AI-enriched transaction categorization using Databricks Mosaic AI (ai_classify) with deterministic fallback."
+    columns:
+      - name: tx_id
+        tests:
+          - unique
+          - not_null
+      - name: spending_category
+        description: "Standardized Dutch banking spending category assigned by AI classification."
+        tests:
+          - not_null
+          - accepted_values:
+              values:
+                - "Groceries & Retail"
+                - "Public Transit"
+                - "P2P Transfer"
+                - "Housing & Utilities"
+                - "High-Value Review"

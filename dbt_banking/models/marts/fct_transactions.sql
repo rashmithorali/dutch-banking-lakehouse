@@ -11,8 +11,13 @@ WITH silver_tx AS (
     SELECT *
     FROM {{ source('banking_silver', 'transactions_clean') }}
     {% if is_incremental() %}
-    WHERE _silver_updated_at > (SELECT COALESCE(MAX(_silver_updated_at), TIMESTAMP('1900-01-01')) FROM {{ this }})
+      {% if var('backfill_from', none) is not none %}
+        WHERE _silver_updated_at >= TIMESTAMP('{{ var("backfill_from") }}')
+      {% else %}
+        WHERE _silver_updated_at > (SELECT COALESCE(MAX(_silver_updated_at), TIMESTAMP('1900-01-01')) FROM {{ this }})
+      {% endif %}
     {% endif %}
+
 ),
 
 sanctions AS (
@@ -38,6 +43,7 @@ SELECT
     t.counterparty_iban,
     t.amount_eur,
     t.payment_method,
+    t.merchant_description,
     t.status,
     COALESCE(c.kyc_risk_tier, 'UNKNOWN') AS sender_kyc_risk_tier,
     CASE WHEN s.flagged_iban IS NOT NULL THEN TRUE ELSE FALSE END AS is_sanctions_hit,
