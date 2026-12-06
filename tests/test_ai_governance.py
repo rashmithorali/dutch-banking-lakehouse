@@ -1,5 +1,5 @@
 from pathlib import Path
-from src.ai_compliance_agent import UC_TOOL_NAMES, SYSTEM_PROMPT
+from ai_compliance_agent import UC_TOOL_NAMES, SYSTEM_PROMPT
 
 
 def test_uc_tools_are_scoped_to_gold_schema():
