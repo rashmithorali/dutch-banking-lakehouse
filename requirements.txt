@@ -6,3 +6,6 @@ azure-identity>=1.19.0
 databricks-sdk>=0.36.0
 dbt-databricks>=1.8.0
 pytest>=8.3.0
+unitycatalog-openai[databricks]
+mlflow
+openai
