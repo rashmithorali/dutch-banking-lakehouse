@@ -49,6 +49,18 @@ def generate_transactions(customers_df: pd.DataFrame, batch_num: int, num_rows: 
     ibans = customers_df["iban"].tolist()
     sanctioned_ibans = ["NL91ABNA0999888777", "NL44RABO0111222333"]
     txs = []
+    DUTCH_MERCHANT_NARRATIVES = [
+        "Betaalautomaat Albert Heijn 1492 Utrecht",
+        "NS Reizigers Den Haag Centraal",
+        "OVpay GVB Amsterdam Metro",
+        "Tikkie betaling groepsdiner",
+        "Jumbo Supermarkten Rotterdam",
+        "Vattenfall Energie Nederland B.V.",
+        "ING Hypotheken maandtermijn",
+        "Bol.com B.V. Utrecht",
+        "International Wire Transfer - Unverified Beneficiary",
+        "Coolblue B.V. Rotterdam",
+    ]
 
     for i in range(num_rows):
         tx_id = f"TX-{batch_num}-{i:06d}"
@@ -70,6 +82,9 @@ def generate_transactions(customers_df: pd.DataFrame, batch_num: int, num_rows: 
 
         if batch_num >= 2:
             record["device_os"] = random.choice(["iOS", "Android", "Web"])
+
+        if batch_num >= 3:
+            record["merchant_description"] = random.choice(DUTCH_MERCHANT_NARRATIVES)
 
         txs.append(record)
 
@@ -93,7 +108,7 @@ def upload_to_volume(uc_client: WorkspaceClient, rel_path: str, data_bytes: byte
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--batch", type=int, default=1, help="Batch number (1=baseline, 2=schema drift + corrupt row)")
+    parser.add_argument("--batch", type=int, default=1, help="Batch number (1=baseline, 2=schema drift + corrupt row, 3=merchant_description drift)")
     args = parser.parse_args()
 
     # Automatically reads your saved Databricks CLI profile (~/.databrickscfg)
