@@ -11,7 +11,7 @@ Designed around Dutch retail banking operations and European regulatory standard
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 1. INGESTION LAYER (PySpark Auto Loader + Config-Driven Framework)           │
-│    Raw Landing Files (JSON / CSV) ──► Bronze Delta Tables (Schema Evolution)  │
+│    Raw Landing Files (JSON / CSV) ──► Bronze Delta Tables (Schema Evolution) │
 └───────────────────────────────────────┬──────────────────────────────────────┘
                                         │
                                         ▼
@@ -66,8 +66,8 @@ dutch-banking-lakehouse/
 ├── pyproject.toml                  # Project dependencies and tooling configuration
 ├── requirements.txt                # Python runtime dependencies
 ├── src/
-│   ├── ingestion/                  # Parameterized PySpark Auto Loader framework (FeedConfig)
-│   ├── transformations/            # Bronze-to-Silver cleansing & quarantine logic
+│   ├── banking_etl/bronze          # Parameterized PySpark Auto Loader framework (FeedConfig)
+│   ├── banking_etl/silver          # Bronze-to-Silver cleansing & quarantine logic
 │   └── ai_compliance_agent.py      # Governed LLM tool-calling agent + MLflow tracing
 ├── dbt_banking/                    # dbt Core project (staging, intermediate, Gold marts, tests)
 ├── sql/
@@ -76,6 +76,7 @@ dutch-banking-lakehouse/
 │   └── 03_uc_ai_agent_tools.sql    # Read-only Unity Catalog SQL functions for the AI agent
 ├── tests/
 │   └── test_ai_governance.py       # Automated guardrails & PII masking verification tests
+│   └── test_silver_transforms.py   # Automated guardrails & PII masking verification tests
 └── assets/                         # Architecture diagrams & execution screenshots
 ```
 
