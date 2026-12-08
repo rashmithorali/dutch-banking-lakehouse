@@ -118,6 +118,9 @@ databricks bundle deploy -t dev
 databricks bundle run banking_lakehouse_etl -t dev
 ```
 
+**Orchestrated Lakehouse Workflow (Databricks Jobs / DAB Deployment):**
+![Databricks Lakehouse Workflow DAG](assets/01_databricks_workflow_dag.png)
+
 ### 4. Run the AI Compliance Investigator Agent
 Set your Databricks workspace credentials in PowerShell:
 ```powershell
@@ -137,6 +140,14 @@ Our total EUR volume in Groceries & Retail is 8,078,515.69 EUR. There are 17 hig
 transactions exceeding the 5,000 EUR threshold, including 7 transactions within the
 Groceries & Retail category.
 ```
+
+### Live Governance & Guardrail Verification (Databricks AI Playground)
+
+**1. Governed Multi-Tool Spend & Masked PII Investigation**
+![Governed Multi-Tool Investigation](assets/03_playground_gdpr_masked_customer.png)
+
+**2. Unmasked PII & Raw Table Access Guardrail**
+![GDPR PII Guardrail Refusal](assets/04_playground_pii_guardrail_refusal.png)
 
 ### 5. Run Governance & Unit Tests
 ```bash
