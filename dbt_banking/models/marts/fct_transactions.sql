@@ -33,7 +33,8 @@ customers AS (
         customer_id,
         iban,
         kyc_risk_tier
-    FROM {{ ref('dim_customers') }}
+    FROM {{ source('banking_silver', 'customers_clean') }}
+    where is_current = true
 )
 
 SELECT

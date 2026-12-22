@@ -1,12 +1,16 @@
-SELECT
+-- models/gold/dim_customers.sql
+{{ config(materialized='table') }}
+
+select
+    customer_sk,
     customer_id,
     full_name,
-    iban,
     city,
+    iban,
     kyc_risk_tier,
-    updated_at AS kyc_last_updated_at,
-    dbt_valid_from AS valid_from,
-    CASE WHEN dbt_valid_to IS NULL THEN TRUE ELSE FALSE END AS is_current,
+    effective_from,
+    effective_to,
+    is_current,
     CURRENT_TIMESTAMP() AS _gold_updated_at
-FROM {{ ref('snap_customers') }}
-WHERE dbt_valid_to IS NULL
+from {{ source('banking_silver', 'customers_clean') }}
+where is_current = true
