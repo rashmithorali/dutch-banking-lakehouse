@@ -17,9 +17,9 @@ WITH base_transactions AS (
         COALESCE(merchant_description, payment_method , 'Unknown Transaction') AS raw_narrative
     FROM {{ ref('fct_transactions') }}
     {% if is_incremental() %}
-    WHERE _gold_updated_at > (SELECT COALESCE(MAX(_gold_updated_at), '1900-01-01') FROM {{ this }})
+    WHERE _gold_updated_at > (SELECT COALESCE(MAX(_mart_updated_at), '1900-01-01') FROM {{ this }})
     {% endif %}
-),
+)
 
 SELECT
     tx_id,
@@ -44,6 +44,7 @@ SELECT
             ELSE 'Housing & Utilities'
         END AS spending_category,
         'deterministic_sql_fallback' AS enrichment_engine
-    {% endif %}
+    {% endif %},
+    CURRENT_TIMESTAMP() AS _mart_updated_at
 
 FROM base_transactions      
