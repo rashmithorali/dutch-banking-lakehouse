@@ -143,11 +143,9 @@ class SilverTransformer:
 
     def _merge_scd_type_2(self, source_df: DataFrame, target_table: str, natural_key: str) -> None:
         """
-        Applies SCD Type 2 history tracking on a Delta table:
-        1. Builds prepared_df with surrogate keys and intra-batch lead() intervals.
-        2. Routes out-of-order historical backfills (effective_from < target_current.effective_from)
-           to _splice_late_arriving_scd2 so they split historical intervals without corrupting is_current.
-        3. Executes a single atomic MERGE for current/newer updates (expiring old active rows & inserting new versions).
+        Applies SCD Type 2 history tracking with:
+        1. Out-of-order late-arriving timeline splicing (_splice_late_arriving_scd2).
+        2. Atomic MERGE for on-time inserts/updates (I/U) and soft-closing hard deletes (op_type = 'D').
         """
         if source_df.isEmpty():
             return
@@ -165,11 +163,13 @@ class SilverTransformer:
             )
             .withColumn("effective_from", col("updated_at"))
             .withColumn("effective_to", coalesce(next_effective_from, high_end_ts))
-            .withColumn("is_current", next_effective_from.isNull())
+            # A delete event is never an active current row
+            .withColumn("is_current", next_effective_from.isNull() & (~col("is_deleted")))
         )
 
         if not self.spark.catalog.tableExists(target_table):
-            prepared_df.write.format("delta").mode("overwrite").saveAsTable(target_table)
+            # On initial load, do not insert pure delete rows as active records
+            prepared_df.filter(~col("is_deleted")).write.format("delta").mode("overwrite").saveAsTable(target_table)
             return
 
         delta_target = DeltaTable.forName(self.spark, target_table)
@@ -193,6 +193,7 @@ class SilverTransformer:
             classified_df.filter(
                 col("tgt._target_key").isNotNull()
                 & (col("src.effective_from") < col("tgt._target_effective_from"))
+                & (~col("src.is_deleted"))  # Skip splicing late deletes into active history
             )
             .select("src.*")
             .withColumn("is_current", lit(False))
@@ -219,16 +220,22 @@ class SilverTransformer:
 
         on_time_prepared_df = (
             on_time_df.withColumn("effective_to", coalesce(next_on_time_from, high_end_ts))
-            .withColumn("is_current", next_on_time_from.isNull())
+            .withColumn("is_current", next_on_time_from.isNull() & (~col("is_deleted")))
             .withColumn("_batch_seq", row_number().over(on_time_window))
         )
 
-        # Drop unchanged no-op re-ingestions where earliest incoming row matches Silver's active _row_hash
+        # Keep brand-new keys, changed hashes, OR delete events for existing active customers
         earliest_in_batch = on_time_prepared_df.filter(col("_batch_seq") == 1)
         valid_customers = (
             earliest_in_batch.alias("src")
             .join(target_current_df.alias("tgt"), col(f"src.{natural_key}") == col("tgt._target_key"), "left")
-            .filter(col("tgt._target_key").isNull() | (col("src._row_hash") != col("tgt._target_hash")))
+            .filter(
+                (col("tgt._target_key").isNull() & (~col("src.is_deleted")))
+                | (
+                    col("tgt._target_key").isNotNull()
+                    & ((col("src._row_hash") != col("tgt._target_hash")) | col("src.is_deleted"))
+                )
+            )
             .select(
                 col(f"src.{natural_key}").alias("_valid_key"),
                 col("tgt._target_key").isNotNull().alias("_exists_in_target"),
@@ -239,15 +246,16 @@ class SilverTransformer:
             valid_customers, col(natural_key) == col("_valid_key"), "inner"
         )
 
-        # Role A: Earliest row of an existing customer expires the old Silver active row
+        # Role A: Earliest row of an existing customer expires the old Silver active row (includes 'D' deletes)
         rows_to_expire = (
             valid_batch_rows.filter((col("_batch_seq") == 1) & col("_exists_in_target"))
             .withColumn("_merge_key", col(natural_key))
         )
 
-        # Role B: Every valid on-time row in the batch gets inserted as a new version
-        rows_to_insert = valid_batch_rows.withColumn(
-            "_merge_key", lit(None).cast(source_df.schema[natural_key].dataType)
+        # Role B: Only non-delete ('I'/'U') rows get inserted as new SCD2 versions
+        rows_to_insert = (
+            valid_batch_rows.filter(~col("is_deleted"))
+            .withColumn("_merge_key", lit(None).cast(source_df.schema[natural_key].dataType))
         )
 
         drop_helper_cols = ["_batch_seq", "_valid_key", "_exists_in_target"]
@@ -269,6 +277,7 @@ class SilverTransformer:
                 set={
                     "effective_to": "source.effective_from",
                     "is_current": "false",
+                    "is_deleted": "source.is_deleted",
                     "_silver_updated_at": "source._silver_updated_at",
                 }
             )
@@ -297,11 +306,13 @@ class SilverTransformer:
         # 2. Quarantine rescued/corrupt rows
         self._route_quarantine(incremental_df, quarantine_table)
 
-        # 3. Clean & deduplicate identical (customer_id, updated_at) snapshots
+        # 3. Clean, normalize op_type -> is_deleted, and deduplicate identical (customer_id, updated_at) snapshots
         dedup_window = Window.partitionBy("customer_id", "updated_at").orderBy(col("_ingested_at").desc())
         cleaned_base_df = (
             incremental_df.filter(col("_rescued_data").isNull() & col("customer_id").isNotNull())
             .withColumn("iban", upper(trim(col("iban"))))
+            .withColumn("op_type", upper(trim(coalesce(col("op_type"), lit("U")))))
+            .withColumn("is_deleted", col("op_type").isin("D", "DELETE"))
             .withColumn("updated_at", to_timestamp(col("updated_at")))
             .withColumn("_rn", row_number().over(dedup_window))
             .filter(col("_rn") == 1)
@@ -309,7 +320,7 @@ class SilverTransformer:
         )
 
         # 4. Compute deterministic SHA-256 hash & drop consecutive intra-batch no-op updates
-        excluded_hash_cols = {"customer_id", "updated_at", "_ingested_at", "_silver_updated_at"}
+        excluded_hash_cols = {"customer_id", "updated_at", "op_type", "_ingested_at", "_silver_updated_at"}
         tracked_cols = [
             coalesce(col(c).cast("string"), lit("__NULL__"))
             for c in sorted(cleaned_base_df.columns)
