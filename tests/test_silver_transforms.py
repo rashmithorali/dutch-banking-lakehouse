@@ -3,13 +3,18 @@ import pytest
 from delta import configure_spark_with_delta_pip
 from pyspark.sql import SparkSession
 from pyspark.sql.types import StructField, StructType, StringType, TimestampType
+from pyspark.sql import functions as F
+import os
+import sys
 
-from src.silver_transforms import SilverTransformer
+from banking_etl.silver_transforms import SilverTransformer
 
 
 @pytest.fixture(scope="session")
 def spark(tmp_path_factory):
     """Creates a local SparkSession with Delta Lake enabled for fast CI testing."""
+    os.environ["PYSPARK_PYTHON"] = sys.executable
+    os.environ["PYSPARK_DRIVER_PYTHON"] = sys.executable
     warehouse_dir = str(tmp_path_factory.mktemp("spark_warehouse"))
     builder = (
         SparkSession.builder.master("local[2]")
@@ -56,6 +61,7 @@ def _write_bronze_batch(spark: SparkSession, table_name: str, rows: list[tuple])
             StructField("_ingested_at", TimestampType(), True),
             StructField("_rescued_data", StringType(), True),
             StructField("_source_file", StringType(), True),
+            StructField("op_type", StringType(), True),
         ]
     )
     df = spark.createDataFrame(rows, schema=schema)
@@ -76,11 +82,11 @@ def test_scd2_change_noop_quarantine_and_late_arrival(spark, scd2_env):
     batch_1 = [
         (
             "CUST-001", "Jan de Vries", "Utrecht", "nl91abna0417164300",
-            datetime(2026, 10, 1, 9, 0), datetime(2026, 10, 1, 9, 5), None, "file1.json"
+            datetime(2026, 10, 1, 9, 0), datetime(2026, 10, 1, 9, 5), None, "file1.json", "I"
         ),
         (
             "CUST-BAD", "Corrupt Row", "Utrecht", "NL00INVALID",
-            datetime(2026, 10, 1, 9, 0), datetime(2026, 10, 1, 9, 5), '{"bad_col": "xyz"}', "file1.json"
+            datetime(2026, 10, 1, 9, 0), datetime(2026, 10, 1, 9, 5), '{"bad_col": "xyz"}', "file1.json","I"
         ),
     ]
     _write_bronze_batch(spark, bronze_tbl, batch_1)
@@ -89,13 +95,13 @@ def test_scd2_change_noop_quarantine_and_late_arrival(spark, scd2_env):
     silver_df = spark.table(silver_tbl)
     assert silver_df.count() == 1
     assert spark.table(quarantine_tbl).count() == 1
-    assert silver_df.first()["iban"] == "NL91ABNA0417164300"  # Standardized uppercase
+    assert silver_df.select("iban").first()["iban"] == "NL91ABNA0417164300"  # Standardized uppercase
 
     # --- BATCH 2: City changes to Amsterdam (valid SCD2 change) + No-op re-ingestion ---
     batch_2 = [
         (
             "CUST-001", "Jan de Vries", "Amsterdam", "NL91ABNA0417164300",
-            datetime(2026, 12, 15, 12, 0), datetime(2026, 12, 15, 12, 5), None, "file2.json"
+            datetime(2026, 12, 15, 12, 0), datetime(2026, 12, 15, 12, 5), None, "file2.json","I"
         ),
     ]
     _write_bronze_batch(spark, bronze_tbl, batch_2)
@@ -105,7 +111,7 @@ def test_scd2_change_noop_quarantine_and_late_arrival(spark, scd2_env):
     batch_2_noop = [
         (
             "CUST-001", "Jan de Vries", "Amsterdam", "NL91ABNA0417164300",
-            datetime(2026, 12, 16, 8, 0), datetime(2026, 12, 16, 8, 5), None, "file3.json"
+            datetime(2026, 12, 16, 8, 0), datetime(2026, 12, 16, 8, 5), None, "file3.json","I"
         ),
     ]
     _write_bronze_batch(spark, bronze_tbl, batch_2_noop)
@@ -113,20 +119,26 @@ def test_scd2_change_noop_quarantine_and_late_arrival(spark, scd2_env):
 
     versions = (
         spark.table(silver_tbl)
-        .filter("customer_id = 'CUST-001'")
-        .orderBy("effective_from")
-        .collect()
+            .filter("customer_id = 'CUST-001'")
+            .orderBy("effective_from")
+            .select(
+                "city",
+                "is_current",
+                "effective_from",
+                F.col("effective_to").cast("string").alias("effective_to"),
+            )
+            .collect()
     )
     assert len(versions) == 2  # No-op was ignored!
     assert versions[0]["city"] == "Utrecht" and versions[0]["is_current"] is False
-    assert versions[0]["effective_to"] == datetime(2026, 12, 15, 12, 0)
+    assert versions[0]["effective_to"].startswith("2026-12-15 12:00:00")
     assert versions[1]["city"] == "Amsterdam" and versions[1]["is_current"] is True
 
     # --- BATCH 3: Out-of-order late backfill (Rotterdam on Nov 10, between Oct 1 and Dec 15) ---
     batch_3_late = [
         (
             "CUST-001", "Jan de Vries", "Rotterdam", "NL91ABNA0417164300",
-            datetime(2026, 11, 10, 10, 0), datetime(2026, 12, 17, 9, 0), None, "file4_late.json"
+            datetime(2026, 11, 10, 10, 0), datetime(2026, 12, 17, 9, 0), None, "file4_late.json","I"
         ),
     ]
     _write_bronze_batch(spark, bronze_tbl, batch_3_late)
@@ -136,16 +148,22 @@ def test_scd2_change_noop_quarantine_and_late_arrival(spark, scd2_env):
         spark.table(silver_tbl)
         .filter("customer_id = 'CUST-001'")
         .orderBy("effective_from")
+        .select(
+            "city",
+            "is_current",
+            "effective_from",
+            F.col("effective_to").cast("string").alias("effective_to"),
+        )
         .collect()
     )
     assert len(timeline) == 3
     # Slice 1: Utrecht (Oct 1 -> Nov 10)
     assert timeline[0]["city"] == "Utrecht"
-    assert timeline[0]["effective_to"] == datetime(2026, 11, 10, 10, 0)
+    assert timeline[0]["effective_to"].startswith("2026-11-10 10:00:00")
     assert timeline[0]["is_current"] is False
     # Slice 2: Rotterdam (Nov 10 -> Dec 15)
     assert timeline[1]["city"] == "Rotterdam"
-    assert timeline[1]["effective_to"] == datetime(2026, 12, 15, 12, 0)
+    assert timeline[1]["effective_to"].startswith("2026-12-15 12:00:00")
     assert timeline[1]["is_current"] is False
     # Slice 3: Amsterdam (Dec 15 -> 9999-12-31, still active!)
     assert timeline[2]["city"] == "Amsterdam"

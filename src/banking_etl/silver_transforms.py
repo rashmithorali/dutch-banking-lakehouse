@@ -392,8 +392,8 @@ class SilverTransformer:
         self._route_quarantine(incremental_df, quarantine_table)
 
         # 3. Clean, normalize schema evolution column, and deduplicate on grain (tx_id)
-        if "device_os" not in incremental_df.columns:
-            incremental_df = incremental_df.withColumn("device_os", lit(None).cast("string"))
+        #if "device_os" not in incremental_df.columns:
+         #   incremental_df = incremental_df.withColumn("device_os", lit(None).cast("string"))
 
         grain_window = Window.partitionBy("tx_id").orderBy(
             col("event_timestamp").desc(), col("_ingested_at").desc()
