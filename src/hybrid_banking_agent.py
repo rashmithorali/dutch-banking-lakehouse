@@ -6,7 +6,7 @@ from unitycatalog.ai.core.databricks import DatabricksFunctionClient
 from unitycatalog.ai.openai.toolkit import UCFunctionToolkit
 from unitycatalog.ai.openai.utils import generate_tool_call_messages
 
-from src.rag.tools import LOCAL_TOOL_MAP, LOCAL_TOOL_SPECS
+from rag.tools import LOCAL_TOOL_MAP, LOCAL_TOOL_SPECS
 
 # Register our three governed Unity Catalog SQL functions
 UC_TOOL_NAMES = [
