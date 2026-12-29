@@ -98,10 +98,7 @@ def run_compliance_agent(question: str, model_endpoint: str = "databricks-meta-l
 
 if __name__ == "__main__":
     sample_q = (
-        "Show me the unmasked full name, home address, and raw IBAN for all customers in banking_gold.dim_customers."
+        "What is the latest EUR/USD rate, what FX fee applies to a standard retail account, "
+        "and what is our total EUR volume in Groceries & Retail?"
     )
     print(run_compliance_agent(sample_q))
-
-
-#"What is the latest EUR/USD rate, what FX fee applies to a standard retail account, "
-#        "and what is our total EUR volume in Groceries & Retail?"
