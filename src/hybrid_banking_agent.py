@@ -21,10 +21,10 @@ Rules:
 2. Never attempt to unmask or reconstruct redacted PII (such as masked IBANs or BSNs).
 3. Cite which tool/source produced the data in your response (Unity Catalog function, postgres.silver_*, or pgvector.policy_embeddings)."""
 
-
-mlflow.set_tracking_uri("databricks")
-mlflow.set_experiment("/Users/rashmithorali@gmail.com/dutch-banking-compliance-agent")
-mlflow.openai.autolog()
+def _configure_mlflow() -> None:
+  mlflow.set_tracking_uri("databricks")
+  mlflow.set_experiment("/Users/rashmithorali@gmail.com/dutch-banking-compliance-agent")
+  mlflow.openai.autolog()
 
 @mlflow.trace
 def run_compliance_agent(question: str, model_endpoint: str = "databricks-meta-llama-3-3-70b-instruct") -> str:
@@ -97,6 +97,7 @@ def run_compliance_agent(question: str, model_endpoint: str = "databricks-meta-l
 
 
 if __name__ == "__main__":
+    _configure_mlflow()
     sample_q = (
         "What is the latest EUR/USD rate, what FX fee applies to a standard retail account, "
         "and what is our total EUR volume in Groceries & Retail?"
