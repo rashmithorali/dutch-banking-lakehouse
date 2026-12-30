@@ -98,8 +98,7 @@ dutch-banking-lakehouse/
 │   │   └── api_ingestor.py           # API / FX ingestion into pipeline & Kafka
 │   ├── rag/
 │   │   ├── embed_policies.py         # Policy chunking & SentenceTransformer -> pgvector loader
-│   │   ├── tools.py                  # RAG & helper tools (search_banking_policies)
-│   │   └── test_tools.py             # Ad-hoc tool verification script
+│   │   └── tools.py                  # RAG & helper tools (search_banking_policies)
 │   ├── streaming/
 │   │   ├── mock_tx_producer.py       # Kafka transaction topic producer
 │   │   └── consumer_to_silver.py     # Kafka consumer writing to Silver
