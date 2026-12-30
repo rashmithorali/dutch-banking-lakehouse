@@ -9,3 +9,8 @@ pytest>=8.3.0
 unitycatalog-openai[databricks]
 mlflow
 openai
+requests
+kafka-python
+psycopg2-binary
+pgvector
+sentence-transformers
