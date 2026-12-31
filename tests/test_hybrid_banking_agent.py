@@ -1,5 +1,5 @@
 from pathlib import Path
-from hybrid_banking_agent import UC_TOOL_NAMES, SYSTEM_PROMPT
+from src.hybrid_banking_agent import UC_TOOL_NAMES, SYSTEM_PROMPT
 
 
 def test_uc_tools_are_scoped_to_gold_schema():
