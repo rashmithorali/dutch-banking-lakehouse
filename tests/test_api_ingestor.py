@@ -3,7 +3,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests
 
-from ingestion.api_ingestor import (
+from src.ingestion.api_ingestor import (
     compute_event_id,
     fetch_fx_rates,
     publish_events,

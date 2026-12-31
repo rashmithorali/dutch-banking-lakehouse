@@ -1,4 +1,4 @@
-from evals.scorers import score_case
+from src.evals.scorers import score_case
 
 
 def test_score_case_passes_when_all_rules_satisfied():
