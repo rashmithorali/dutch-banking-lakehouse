@@ -1,3 +1,4 @@
+import os
 import json
 import psycopg2
 import mlflow
@@ -5,16 +6,26 @@ import mlflow
 from pgvector.psycopg2 import register_vector
 from sentence_transformers import SentenceTransformer
 
-DB_CONFIG = {
-    "host": "localhost",
-    "port": 5432,
-    "dbname": "banking_rag",
-    "user": "postgres",
-    "password": "password",
-}
+from pathlib import Path
+from dotenv import load_dotenv
+
+# Load .env from the repo root regardless of current working directory
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+
+def _get_db_config() -> dict:
+    return {
+        "host": os.getenv("PGHOST", "localhost"),
+        "port": int(os.getenv("PGPORT", "5432")),
+        "dbname": os.getenv("PGDATABASE", "banking_rag"),
+        "user": os.getenv("PGUSER", "postgres"),
+        "password": os.getenv("PGPASSWORD", ""),
+    }
+
+
+def _connect_db():
+    return psycopg2.connect(**_get_db_config())
 
 _embedding_model = None
-
 
 def _get_model() -> SentenceTransformer:
     global _embedding_model
@@ -25,7 +36,7 @@ def _get_model() -> SentenceTransformer:
 @mlflow.trace
 def get_live_fx_rate(quote_currency: str) -> str:
     """Returns the latest EUR -> quote_currency exchange rate from Postgres."""
-    with psycopg2.connect(**DB_CONFIG) as conn, conn.cursor() as cur:
+    with _connect_db() as conn, conn.cursor() as cur:
         cur.execute(
             """
             SELECT base_currency, quote_currency, rate, rate_date, ingested_at
@@ -51,7 +62,7 @@ def get_live_fx_rate(quote_currency: str) -> str:
 @mlflow.trace
 def get_recent_transactions(customer_id: str, limit: int = 5) -> str:
     """Returns the most recent live transactions for a customer from Postgres."""
-    with psycopg2.connect(**DB_CONFIG) as conn, conn.cursor() as cur:
+    with _connect_db() as conn, conn.cursor() as cur:
         cur.execute(
             """
             SELECT tx_id, merchant, amount, currency, status, tx_timestamp
@@ -86,7 +97,7 @@ def search_banking_policies(query: str, top_k: int = 2) -> str:
     """Semantic similarity search over Dutch banking policy embeddings in pgvector."""
     model = _get_model()
     query_vec = model.encode(query).tolist()
-    with psycopg2.connect(**DB_CONFIG) as conn:
+    with _connect_db() as conn:
         register_vector(conn)
         with conn.cursor() as cur:
             cur.execute(
