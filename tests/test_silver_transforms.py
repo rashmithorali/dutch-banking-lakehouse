@@ -7,7 +7,7 @@ from pyspark.sql import functions as F
 import os
 import sys
 
-from banking_etl.silver_transforms import SilverTransformer
+from src.banking_etl.silver_transforms import SilverTransformer
 
 
 @pytest.fixture(scope="session")

@@ -2,7 +2,7 @@
 import dataclasses
 import pathlib
 import yaml
-from banking_etl.config import BRONZE_SCHEMA, CATALOG, BRONZE_FEEDS, GOLD_SCHEMA, SILVER_SCHEMA, FeedConfig
+from src.banking_etl.config import BRONZE_SCHEMA, CATALOG, BRONZE_FEEDS, GOLD_SCHEMA, SILVER_SCHEMA, FeedConfig
 
 
 def test_medallion_namespace_contracts():

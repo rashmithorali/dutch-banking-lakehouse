@@ -2,7 +2,7 @@
 
 An end-to-end data engineering and AI-native analytics platform built on **Databricks**, **Unity Catalog**, **dbt**, **PySpark**, **Kafka**, **PostgreSQL (`pgvector`)**, and **Databricks Asset Bundles (DABs)**.
 
-Designed around Dutch retail banking operations and European regulatory standards (**GDPR** & **AML/KYC**), this project combines batch and streaming ingestion into a Medallion Lakehouse with a **Hybrid Banking Agent** that fuses governed Unity Catalog SQL tools and semantic RAG over policy documents—all captured in clean, grouped MLflow audit traces.
+Designed around Dutch retail banking operations and European regulatory standards (**GDPR** & **AML/KYC**), this project pairs batch ingestion into a **Databricks Medallion Lakehouse** with Kafka-to-**PostgreSQL** streaming for live lookups and `pgvector` policy RAG—orchestrated by a **Hybrid Banking Agent** that fuses governed Unity Catalog SQL tools and semantic policy retrieval, backed by automated evaluation gates and grouped MLflow audit traces.
 
 ---
 
@@ -10,29 +10,32 @@ Designed around Dutch retail banking operations and European regulatory standard
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│ 1. INGESTION LAYER (PySpark Auto Loader + Kafka Streaming)                   │
-│    Raw Landing Files (JSON / CSV) ──► Bronze Delta Tables (Schema Evolution) │
-│    Real-Time API / Event Streams  ──► api_ingestor.py ──► Kafka Topics       │
+│ 1. INGESTION LAYER (Batch Auto Loader + Kafka Streaming)                     │
+│    Batch: Raw Landing Files (JSON / CSV) ──► Databricks Bronze Delta Tables  │
+│    Stream: API / Event Feeds ──► api_ingestor.py / producer ──► Kafka Topics │
 └───────────────────────────────────────┬──────────────────────────────────────┘
                                         │
                                         ▼
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│ 2. TRANSFORMATION, GOVERNANCE & RAG STORE                                    │
-│    Bronze ──► Silver (Deduplication, IBAN Validation, Quarantine)            │
-│           ──► Gold Marts (Dimensional Models + AI Enrichment via ai_classify)│
-│           ──► Unity Catalog Governance (Row Filters & Dynamic PII Masking)   │
+│ 2. LAKEHOUSE TRANSFORMATION, LIVE SERVING & RAG STORE                        │
+│    Databricks Medallion: Bronze ──► Silver (IBAN Validation, Dedup,          │
+│                                     Quarantine) ──► Gold Marts (dbt + AI)    │
+│                                 ──► Unity Catalog (RBAC & PII Masking)       │
 │                                                                              │
-│    Policy Docs ──► embed_policies.py (SentenceTransformer, 384-dim vectors)  │
-│                ──► PostgreSQL + pgvector (policy_embeddings table)           │
+│    PostgreSQL: Kafka Consumer ──► silver_fx_rates & silver_transactions      │
+│                Policy Docs    ──► embed_policies.py ──► pgvector             │
+│                                   (policy_embeddings, 384-dim vectors)       │
 └───────────────────────────────────────┬──────────────────────────────────────┘
                                         │
                                         ▼
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│ 3. HYBRID AI AGENT LAYER (Llama 3.3 70B + UC Tools + RAG + MLflow)           │
+│ 3. HYBRID AI AGENT & EVAL LAYER (Llama 3.3 70B + UC Tools + RAG + MLflow)    │
 │    User / Compliance Prompt ──► Agent Orchestration Loop (messages history)  │
 │        ├──► UC Read-Only SQL Tools (structured Gold data + PII masking)      │
+│        ├──► Live Postgres Tools (FX rates & recent transactions)             │
 │        └──► search_banking_policies (pgvector cosine similarity RAG)         │
 │                                     └──► Grouped Single-Row MLflow Traces    │
+│                                     └──► Golden Eval Suite & Pass-Rate Gate  │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -45,8 +48,8 @@ Designed around Dutch retail banking operations and European regulatory standard
 - **Event Streaming & API Ingestion (`src/ingestion/api_ingestor.py`, `src/streaming/mock_tx_producer.py`):** Publishes external API/FX data and synthetic transaction events to Kafka topics alongside batch Bronze ingestion (`src/run_bronze.py`).
 - **Auditability & Lineage:** Automatically enriches every ingested record with ingestion timestamps, source file metadata, and batch tracking columns.
 
-### 2. Medallion Transformations & dbt Modeling (Silver & Gold Layers)
-- **Streaming Consumer (`src/streaming/consumer_to_silver.py`):** Consumes real-time Kafka transaction events and lands them into the Silver layer.
+### 2. Medallion Transformations (Databricks) & Live Serving (PostgreSQL)
+- **Streaming Consumer to PostgreSQL (`src/streaming/consumer_to_silver.py`):** Consumes real-time Kafka FX and transaction events and writes them into PostgreSQL (`silver_fx_rates`, `silver_transactions`) for low-latency agent lookups—separate from the Databricks batch Medallion tables.
 - **Batch Silver Transformations (`src/run_silver.py`):** Transforms Bronze Delta tables into Silver with Dutch IBAN validation, non-null primary key enforcement, deduplication of late-arriving records, and quarantine routing for malformed rows so downstream pipelines keep running.
 - **Incremental dbt Models (`dbt_banking`):** Structured dimensional marts (`mart_transaction_enrichment`, customer spending summaries, high-value transaction monitors) with `dbt` source freshness checks, schema tests, and incremental merge strategies.
 - **AI-Enriched Categorization:** Uses Databricks SQL AI Functions (`ai_classify`) inside the transformation layer to categorize raw merchant descriptions into standardized financial categories (e.g., *Groceries & Retail*, *Utilities*, *Transfers*).
@@ -70,13 +73,19 @@ Designed around Dutch retail banking operations and European regulatory standard
 
 ### 5. Hybrid AI Banking & Compliance Agent (`hybrid_banking_agent.py`)
 - **Zero Ad-Hoc SQL Generation:** Rather than granting an LLM direct `SELECT` access to Gold tables, the agent invokes strictly scoped, parameterized **Unity Catalog SQL Table Functions** (`get_spending_by_category`, `get_high_value_transactions`, `get_masked_customer_summary`).
-- **Explicit Agent Orchestration Loop:** Wraps `Meta Llama 3.3 70B` in a tool-calling loop that appends assistant tool-call requests and subsequent tool outputs as separate, sequential dictionary entries in `messages`—combining structured UC tools with local RAG tool execution (`search_banking_policies`) and live FX lookups (`get_live_fx_rate`).
+- **Explicit Agent Orchestration Loop:** Wraps `Meta Llama 3.3 70B` in a tool-calling loop (`run_compliance_agent_with_tools`) that appends assistant tool-call requests and subsequent tool outputs as separate, sequential dictionary entries in `messages`—combining structured UC tools with local RAG tool execution (`search_banking_policies`) and live FX lookups (`get_live_fx_rate`), while returning the list of invoked tools for evaluation and telemetry.
 - **Catalog-Enforced Privacy:** PII masking is enforced inside Unity Catalog *before* query results enter the LLM context window.
 - **Full Audit Trail with MLflow Tracing:** Captures prompts, tool-call arguments, SQL execution latency, RAG retrievals, and final responses as clean **grouped single-row MLflow traces** (`mlflow.openai.autolog()`) to support Suspicious Activity Report (SAR) audits.
 
-### 6. Infrastructure-as-Code & CI/CD
-- **Databricks Asset Bundles (`databricks.yml`):** Defines workflows, compute clusters, and environment targets (`dev` / `prod`) declaratively as code.
-- **Automated Testing (`pytest`):** Includes unit and governance tests verifying transformation logic, SQL injection escaping, unauthorized tool blocking, and PII redaction.
+### 6. Automated Agent Evaluation Harness (`src/evals/`)
+- **Golden Dataset (`golden_queries.jsonl`):** JSON Lines test suite covering **hybrid** (FX + Policy RAG + UC SQL), **RAG-only**, **SQL-only**, and **guardrail/refusal** queries.
+- **Deterministic Scorers (`scorers.py`):** Offline-testable Python assertions validating expected tool routing, case-insensitive fact presence, forbidden PII/leakage strings (`must_not_contain`), and latency SLAs.
+- **Live Eval Runner & Gate (`run_evals.py`):** Replays the golden suite via `run_compliance_agent_with_tools`, prints per-case `[PASS]` / `[FAIL]` results, and exits non-zero if pass rate falls below `--min-pass-rate`.
+
+### 7. Infrastructure-as-Code & CI/CD
+- **Externalized Configuration (`.env` ):** Keeps PostgreSQL credentials, Databricks tokens, and MLflow experiment paths out of source control via `python-dotenv` locally (mapped to CI/CD secrets or secret managers in deployment).
+- **Databricks Asset Bundles (`databricks.yml`):** Defines workflows, serverless environments, and target environments (`dev` / `ci`) declaratively as code.
+- **Automated Testing (`pytest`):** Includes offline unit, scorer, and governance tests verifying transformation logic, scoring rules, SQL injection escaping, unauthorized tool blocking, and PII redaction.
 
 
 ---
@@ -93,7 +102,10 @@ dutch-banking-lakehouse/
 │   │   ├── bronze_loader.py          # Auto Loader incremental Bronze ingestion
 │   │   ├── config.py                 # FeedConfig dataclasses & pipeline settings
 │   │   └── silver_transforms.py      # IBAN validation, deduplication & quarantine logic
-│   ├── evals/                        # Agent evaluation scripts & datasets
+│   ├── evals/                        # Agent evaluation harness
+│   │   ├── golden_queries.jsonl      # Golden eval cases (hybrid, RAG, SQL, guardrail)
+│   │   ├── scorers.py                # Deterministic tool, fact, guardrail & latency scorers
+│   │   └── run_evals.py              # Live eval runner with --min-pass-rate gate
 │   ├── ingestion/
 │   │   └── api_ingestor.py           # API / FX ingestion into pipeline & Kafka
 │   ├── rag/
@@ -101,19 +113,19 @@ dutch-banking-lakehouse/
 │   │   └── tools.py                  # RAG & helper tools (search_banking_policies)
 │   ├── streaming/
 │   │   ├── mock_tx_producer.py       # Kafka transaction topic producer
-│   │   └── consumer_to_silver.py     # Kafka consumer writing to Silver
+│   │   └── consumer_to_silver.py     # Kafka consumer writing live feeds to PostgreSQL
 │   ├── hybrid_banking_agent.py       # Hybrid LLM agent (UC SQL + pgvector RAG) + MLflow tracing
 │   ├── run_bronze.py                 # Bronze ingestion entrypoint
 │   └── run_silver.py                 # Silver transformation entrypoint
 ├── dbt_banking/                      # dbt Core project (staging, intermediate, Gold marts, tests)
 ├── sql/
-│   ├── 01_unity_catalog_setup.sql    # Catalog, schemas, and dynamic PII masking policies
-│   ├── 02_gold_ai_enrichment.sql     # Databricks SQL ai_classify enrichment pipelines
-│   └── 03_uc_ai_agent_tools.sql      # Read-only Unity Catalog SQL functions for the AI agent
+│   ├── 01_uc_governance.sql          # Catalog, schemas, and dynamic PII masking policies
+│   └── 02_uc_ai_agent_tools.sql      # Read-only Unity Catalog SQL functions for the AI agent
 ├── tests/
-│   ├── test_hybrid_banking_agent.py  # Automated guardrails & PII masking verification tests
 │   ├── test_api_ingestor.py          # API ingestor tests
 │   ├── test_config.py                # General repository/utility tests
+│   ├── test_eval_scorers.py          # Offline unit tests for eval scoring logic
+│   ├── test_hybrid_banking_agent.py  # Automated guardrails & PII masking verification tests
 │   └── test_silver_transforms.py     # Silver transformation & data quality unit tests
 └── assets/                           # Architecture diagrams & execution screenshots
 ```
@@ -149,6 +161,11 @@ cd dutch-banking-lakehouse
 uv venv
 .venv\Scripts\Activate.ps1   # On Linux/macOS: source .venv/bin/activate
 uv pip install -r requirements.txt
+
+# Create a local .env file (git-ignored) with:
+# DATABRICKS_HOST, DATABRICKS_TOKEN, DATABRICKS_WAREHOUSE_ID,
+# MLFLOW_EXPERIMENT_PATH, PGHOST, PGPORT, PGDATABASE, PGUSER, PGPASSWORD
+
 ```
 
 ### 3. Deploy Lakehouse Pipelines via Databricks Asset Bundles
@@ -166,7 +183,7 @@ databricks bundle run banking_lakehouse_etl -t dev
 # Publish mock transaction events to Kafka
 python src/streaming/mock_tx_producer.py
 
-# Consume Kafka topic and write to Silver
+# Consume Kafka topic and write live FX/transaction events to PostgreSQL
 python src/streaming/consumer_to_silver.py
 
 # Run API/FX ingestion
@@ -176,7 +193,7 @@ python src/ingestion/api_ingestor.py
 python src/rag/embed_policies.py
 ```
 
-### 5. Run the Hybrid AI Agent
+### 5. Run the Hybrid AI Agent (with .env loaded)
 Set your Databricks workspace credentials in PowerShell:
 ```powershell
 $env:DATABRICKS_HOST = "https://<your-workspace>.cloud.databricks.com"
@@ -213,5 +230,7 @@ Unity Catalog.
 
 ### 6. Run Governance & Unit Tests
 ```bash
-pytest tests/
+# Offline unit, scorer, and governance tests
+python -m pytest tests/
+python -m src.evals.run_evals --min-pass-rate 0.75
 ```
