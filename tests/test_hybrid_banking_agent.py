@@ -15,7 +15,7 @@ def test_system_prompt_enforces_pii_and_grounding_guardrails():
 
 
 def test_sql_tool_definitions_exist():
-    sql_file = Path("sql/03_uc_ai_agent_tools.sql")
+    sql_file = Path("sql/02_uc_ai_agent_tools.sql")
     assert sql_file.exists()
     content = sql_file.read_text(encoding="utf-8")
     for fn in UC_TOOL_NAMES:
