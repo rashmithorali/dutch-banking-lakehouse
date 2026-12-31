@@ -51,8 +51,8 @@ def test_transform_and_validate_routes_schema_drift_to_dlq():
     assert "schema_drift" in dlq[0]["error"]
 
 
-@patch("ingestion.api_ingestor.time.sleep")
-@patch("ingestion.api_ingestor.requests.get")
+@patch("src.ingestion.api_ingestor.time.sleep")
+@patch("src.ingestion.api_ingestor.requests.get")
 def test_fetch_fx_rates_retries_on_429_then_succeeds(mock_get, mock_sleep):
     rate_limited = MagicMock(status_code=429)
     ok_resp = MagicMock(status_code=200)
@@ -65,7 +65,7 @@ def test_fetch_fx_rates_retries_on_429_then_succeeds(mock_get, mock_sleep):
     mock_sleep.assert_called_once_with(0.1)
 
 
-@patch("ingestion.api_ingestor.requests.get")
+@patch("src.ingestion.api_ingestor.requests.get")
 def test_fetch_fx_rates_raises_on_404(mock_get):
     not_found = MagicMock(status_code=404)
     not_found.raise_for_status.side_effect = requests.HTTPError("404 Not Found")
